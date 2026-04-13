@@ -8,8 +8,8 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: 'Nexus AI | Financial Intelligence',
-  description: 'AI-powered financial intelligence and decision platform',
+  title: 'TrustOS FinTwin | AI-Powered Financial Decisions',
+  description: 'AI-powered financial decision platform with loan predictions, digital twins, and real-time analytics.',
   generator: 'v0.app',
   icons: {
     icon: [

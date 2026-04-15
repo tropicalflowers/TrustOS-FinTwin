@@ -4,8 +4,14 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { TrendingUp, Wallet, CreditCard, Building2, Sparkles } from "lucide-react"
+import { useAuth } from "@/lib/auth-context"
 
 export function UserProfileCard() {
+  const { user } = useAuth()
+
+  const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : 'U'
+  const userName = user?.email ? user.email.split('@')[0] : 'User'
+
   return (
     <Card className="glass-card-elevated card-interactive relative overflow-hidden border-border/30">
       {/* Subtle gradient overlay */}
@@ -19,7 +25,7 @@ export function UserProfileCard() {
             <Avatar className="relative h-18 w-18 border-2 border-primary/30 shadow-lg">
               <AvatarImage src="/avatar.jpg" alt="User" />
               <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-lg font-bold text-primary-foreground">
-                JD
+                {userInitial}
               </AvatarFallback>
             </Avatar>
             {/* Status indicator */}
@@ -28,7 +34,7 @@ export function UserProfileCard() {
             </div>
           </div>
           <div className="flex-1">
-            <h3 className="heading-display text-xl">John Doe</h3>
+            <h3 className="heading-display text-xl">{userName}</h3>
             <p className="mt-0.5 text-sm text-muted-foreground">Premium Member</p>
             <Badge 
               variant="secondary" 

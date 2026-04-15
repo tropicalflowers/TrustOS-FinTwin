@@ -4,6 +4,7 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { Sidebar } from "./sidebar"
 import { Header } from "./header"
+import { ChatbotSidebar } from "./chatbot-sidebar"
 
 interface DashboardLayoutProps {
   children: React.ReactNode
@@ -13,6 +14,7 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ children, activeTab, onTabChange }: DashboardLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [chatbotOpen, setChatbotOpen] = useState(false)
 
   return (
     <div className="relative flex h-screen overflow-hidden bg-background">
@@ -44,7 +46,7 @@ export function DashboardLayout({ children, activeTab, onTabChange }: DashboardL
           onTabChange={onTabChange}
         />
         <div className="flex flex-1 flex-col overflow-hidden">
-          <Header />
+          <Header onToggleChatbot={() => setChatbotOpen(!chatbotOpen)} />
           <main className={cn(
             "flex-1 overflow-auto p-8",
             "transition-all duration-500 ease-out"
@@ -55,6 +57,9 @@ export function DashboardLayout({ children, activeTab, onTabChange }: DashboardL
           </main>
         </div>
       </div>
+
+      {/* Chatbot Sidebar */}
+      <ChatbotSidebar isOpen={chatbotOpen} onClose={() => setChatbotOpen(false)} />
     </div>
   )
 }

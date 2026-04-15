@@ -5,6 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+
+// Utility function for consistent number formatting (no hydration mismatch)
+const formatNumber = (num: number): string => {
+  return new Intl.NumberFormat('en-US', { 
+    maximumFractionDigits: 0,
+    useGrouping: true 
+  }).format(num)
+}
 import {
   TrendingUp,
   TrendingDown,
@@ -128,7 +136,7 @@ function CustomTooltip({
       {payload.map((entry, index) => (
         <div key={index} className="flex items-center gap-2">
           <p className="text-sm font-bold text-foreground">
-            {entry.dataKey === "revenue" ? `$${entry.value.toLocaleString()}` : entry.value}
+            {entry.dataKey === "revenue" ? `$${formatNumber(entry.value)}` : entry.value}
           </p>
         </div>
       ))}
@@ -253,7 +261,7 @@ export function SalesAnalytics() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{stage.stage}</span>
                     <Badge variant="outline" className="text-xs">
-                      {stage.value.toLocaleString()}
+                      {formatNumber(stage.value)}
                     </Badge>
                   </div>
                   <span className="text-sm text-muted-foreground">{stage.percentage}%</span>
@@ -321,7 +329,7 @@ export function SalesAnalytics() {
                   </div>
                   <div>
                     <p className="text-sm font-medium">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">${product.amount.toLocaleString()}</p>
+                    <p className="text-xs text-muted-foreground">${formatNumber(product.amount)}</p>
                   </div>
                 </div>
                 <div

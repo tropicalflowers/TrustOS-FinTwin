@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-import joblib
+import cloudpickle
 import numpy as np
 import os
 from typing import Optional, List, Dict
@@ -11,47 +12,76 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Loan Prediction API",
+    title="Loan Approval Prediction API",
     description="ML-powered loan approval prediction with feature importance analysis",
     version="1.0.0"
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # ============================================================================
-# Global Model Loading (Lazy Loading Pattern)
+# Global Model & Scaler Loading
 # ============================================================================
 _model = None
-_feature_names = ["employed", "bank_balance", "annual_salary"]
+_scaler = None
+_feature_names = ["month_duration", "credit_amount", "payment_to_income_ratio", "age"]
 
 def get_model():
-    """Load model only once globally using lazy loading pattern."""
+    """Load model using cloudpickle for robust loading."""
     global _model
     if _model is None:
         model_path = "model.pkl"
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"Model file not found: {model_path}")
         try:
-            _model = joblib.load(model_path)
-            logger.info("Model loaded successfully")
+            with open(model_path, "rb") as f:
+                _model = cloudpickle.load(f)
+            logger.info("✅ Model loaded successfully")
         except Exception as e:
             logger.error(f"Failed to load model: {str(e)}")
             raise RuntimeError(f"Failed to load model: {str(e)}")
     return _model
+
+def get_scaler():
+    """Load scaler using cloudpickle."""
+    global _scaler
+    if _scaler is None:
+        scaler_path = "scaler.pkl"
+        if not os.path.exists(scaler_path):
+            logger.warning(f"⚠️ Scaler file not found")
+            return None
+        try:
+            with open(scaler_path, "rb") as f:
+                _scaler = cloudpickle.load(f)
+            logger.info("✅ Scaler loaded successfully")
+        except Exception as e:
+            logger.error(f"Failed to load scaler: {str(e)}")
+            return None
+    return _scaler
 
 # ============================================================================
 # Pydantic Input Validation Models
 # ============================================================================
 class LoanPredictionRequest(BaseModel):
     """Validated input for loan prediction."""
-    employed: int = Field(..., ge=0, le=1, description="Employment status (0 = Not employed, 1 = Employed)")
-    bank_balance: float = Field(..., ge=0, description="Bank balance in USD (non-negative)")
-    annual_salary: float = Field(..., ge=0, description="Annual salary in USD (non-negative)")
+    month_duration: float = Field(..., ge=0, description="Loan duration in months")
+    credit_amount: float = Field(..., ge=0, description="Credit amount in USD")
+    payment_to_income_ratio: float = Field(..., ge=0, description="Payment to income ratio")
+    age: int = Field(..., ge=18, le=120, description="Age in years")
     
     class Config:
         json_schema_extra = {
             "example": {
-                "employed": 1,
-                "bank_balance": 50000,
-                "annual_salary": 75000
+                "month_duration": 12,
+                "credit_amount": 5000,
+                "payment_to_income_ratio": 0.25,
+                "age": 35
             }
         }
 
@@ -68,136 +98,34 @@ class PredictionResponse(BaseModel):
     probability_approved: float
     probability_rejected: float
     explanation: str
-    top_positive_factors: List[str]
-    top_negative_factors: List[str]
+    risk_factors: List[str]
     feature_importances: Optional[List[FeatureImportance]] = None
 
 # ============================================================================
 # Helper Functions
 # ============================================================================
 def extract_feature_importance(model, input_features: np.ndarray) -> List[FeatureImportance]:
-    """
-    Extract feature importance from the model.
-    Supports tree-based models (RandomForest, XGBoost, etc.) and linear models.
-    """
+    """Extract feature importance from the model."""
     importances_list = []
     
     try:
-        # For tree-based models
         if hasattr(model, 'feature_importances_'):
             importances = model.feature_importances_
             sorted_indices = np.argsort(importances)[::-1]
             
             for idx in sorted_indices:
                 importance = float(importances[idx])
-                if importance > 0:
+                if importance > 0.01:
                     influence = "Strong" if importance > 0.3 else "Moderate" if importance > 0.1 else "Weak"
                     importances_list.append(FeatureImportance(
                         feature=_feature_names[idx],
                         importance=importance,
                         influence=influence
                     ))
-        
-        # For linear models
-        elif hasattr(model, 'coef_'):
-            coef = model.coef_[0] if len(model.coef_.shape) > 1 else model.coef_
-            abs_coef = np.abs(coef)
-            sorted_indices = np.argsort(abs_coef)[::-1]
-            
-            max_abs = np.max(abs_coef) if np.max(abs_coef) > 0 else 1
-            for idx in sorted_indices:
-                normalized_importance = float(abs_coef[idx] / max_abs)
-                influence = "Strong" if normalized_importance > 0.5 else "Moderate" if normalized_importance > 0.25 else "Weak"
-                importances_list.append(FeatureImportance(
-                    feature=_feature_names[idx],
-                    importance=normalized_importance,
-                    influence=influence
-                ))
     except Exception as e:
         logger.warning(f"Could not extract feature importance: {str(e)}")
     
     return importances_list
-
-def generate_explanation(
-    decision: str,
-    features: Dict[str, float],
-    confidence: float,
-    feature_importances: List[FeatureImportance]
-) -> tuple[str, List[str], List[str]]:
-    """Generate meaningful explanation showing how input values affected the decision."""
-    
-    top_positive = []
-    top_negative = []
-    
-    # Analyze each feature's impact
-    employed = features["employed"]
-    bank_balance = features["bank_balance"]
-    annual_salary = features["annual_salary"]
-    
-    # Detailed Employment Status Analysis
-    employment_explanation = ""
-    if employed == 1:
-        top_positive.append("Actively employed")
-        employment_explanation = "You are currently employed, which demonstrates stable income and employment status."
-    else:
-        top_negative.append("Not currently employed")
-        employment_explanation = "You are not currently employed, which may affect repayment capability."
-    
-    # Detailed Bank Balance Analysis
-    balance_explanation = ""
-    if bank_balance > 100000:
-        top_positive.append(f"Excellent bank balance (${bank_balance:,.0f})")
-        balance_explanation = f"Your bank balance of ${bank_balance:,.0f} is substantial, showing strong financial reserves and stability."
-    elif bank_balance >= 50000:
-        top_positive.append(f"Good bank balance (${bank_balance:,.0f})")
-        balance_explanation = f"Your bank balance of ${bank_balance:,.0f} demonstrates solid financial cushion."
-    elif bank_balance >= 10000:
-        balance_explanation = f"Your bank balance of ${bank_balance:,.0f} shows some financial stability."
-    elif bank_balance > 0:
-        top_negative.append(f"Limited bank balance (${bank_balance:,.0f})")
-        balance_explanation = f"Your bank balance of ${bank_balance:,.0f} is relatively low, with less financial cushion."
-    else:
-        top_negative.append("No bank balance available")
-        balance_explanation = "You have no available bank balance, which is a significant risk factor."
-    
-    # Detailed Annual Salary Analysis
-    salary_explanation = ""
-    if annual_salary > 100000:
-        top_positive.append(f"High annual salary (${annual_salary:,.0f})")
-        salary_explanation = f"Your annual salary of ${annual_salary:,.0f} is well above average and demonstrates strong earning power."
-    elif annual_salary >= 60000:
-        top_positive.append(f"Solid annual salary (${annual_salary:,.0f})")
-        salary_explanation = f"Your annual salary of ${annual_salary:,.0f} provides good income stability for loan repayment."
-    elif annual_salary >= 30000:
-        salary_explanation = f"Your annual salary of ${annual_salary:,.0f} is moderate and provides reasonable repayment capability."
-    elif annual_salary > 0:
-        top_negative.append(f"Limited annual salary (${annual_salary:,.0f})")
-        salary_explanation = f"Your annual salary of ${annual_salary:,.0f} may constrain loan repayment capacity."
-    else:
-        top_negative.append("No annual salary reported")
-        salary_explanation = "No annual salary is reported, which raises concerns about income stability."
-    
-    # Construct detailed explanation
-    decision_status = "✓ APPROVED" if decision == "APPROVED" else "✗ REJECTED"
-    
-    explanation = (
-        f"{decision_status} - Confidence: {confidence:.1%}\n\n"
-        f"How your inputs affected the decision:\n\n"
-        f"1. EMPLOYMENT STATUS: {employment_explanation}\n\n"
-        f"2. BANK BALANCE (${bank_balance:,.0f}): {balance_explanation}\n\n"
-        f"3. ANNUAL SALARY (${annual_salary:,.0f}): {salary_explanation}\n\n"
-    )
-    
-    if decision == "APPROVED":
-        explanation += "Your application successfully meets our loan approval criteria."
-    else:
-        if top_negative:
-            neg_factors = ", ".join(top_negative)
-            explanation += f"To improve approval odds, consider: addressing {neg_factors}."
-        else:
-            explanation += "Your application does not meet current approval criteria."
-    
-    return explanation, top_positive, top_negative
 
 # ============================================================================
 # API Endpoints
@@ -206,74 +134,95 @@ def generate_explanation(
 def health_check():
     """Health check endpoint."""
     try:
-        get_model()
+        model_loaded = False
+        scaler_loaded = False
+        
+        try:
+            get_model()
+            model_loaded = True
+        except Exception as e:
+            logger.error(f"Model check failed: {str(e)}")
+        
+        try:
+            get_scaler()
+            scaler_loaded = True
+        except Exception:
+            pass
+        
         return {
-            "status": "healthy",
-            "model_loaded": True
+            "status": "healthy" if model_loaded else "unhealthy",
+            "model_loaded": model_loaded,
+            "scaler_loaded": scaler_loaded,
+            "prediction_ready": model_loaded and scaler_loaded
         }
     except Exception as e:
-        return {
-            "status": "unhealthy",
-            "model_loaded": False,
-            "error": str(e)
-        }
+        return {"status": "unhealthy", "error": str(e)}
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(request: LoanPredictionRequest) -> PredictionResponse:
     """
-    Predict loan approval with feature importance analysis.
+    Predict loan approval.
     
-    Input:
-    - employed: Employment status (0 = Not employed, 1 = Employed)
-    - bank_balance: Bank balance in USD (non-negative)
-    - annual_salary: Annual salary in USD (non-negative)
+    Input features:
+    - month_duration: Loan duration in months
+    - credit_amount: Credit amount in USD
+    - payment_to_income_ratio: Payment to income ratio
+    - age: Applicant age
     
-    Returns:
-    - Decision (APPROVED/REJECTED)
-    - Confidence score and probabilities
-    - Explanation with key factors
-    - Feature importance analysis
+    Returns: Decision, confidence, and explanation
     """
     try:
-        # Load model
+        # Load model and scaler
         model = get_model()
+        scaler = get_scaler()
         
-        # Prepare features in correct order: [employed, bank_balance, annual_salary]
+        # Prepare features
         features_array = np.array([
-            request.employed,
-            request.bank_balance,
-            request.annual_salary
+            request.month_duration,
+            request.credit_amount,
+            request.payment_to_income_ratio,
+            request.age
         ]).reshape(1, -1)
         
-        # Get prediction
+        # Scale if scaler available
+        if scaler is not None:
+            features_array = scaler.transform(features_array)
+            logger.info("Features scaled")
+        
+        # Predict
         prediction = model.predict(features_array)[0]
         
-        # Get probability if available
+        # Get probabilities
         try:
             probabilities = model.predict_proba(features_array)[0]
             prob_rejected = float(probabilities[0])
             prob_approved = float(probabilities[1])
             confidence = float(max(probabilities))
-        except AttributeError:
-            # Model doesn't have predict_proba, estimate confidence
+        except:
             prob_approved = 0.85 if prediction == 1 else 0.15
             prob_rejected = 1 - prob_approved
             confidence = prob_approved
         
         decision = "APPROVED" if prediction == 1 else "REJECTED"
         
-        # Extract feature importance
+        # Feature importance
         feature_importances = extract_feature_importance(model, features_array)
         
         # Generate explanation
-        features_dict = {
-            "employed": request.employed,
-            "bank_balance": request.bank_balance,
-            "annual_salary": request.annual_salary
-        }
-        explanation, top_positive, top_negative = generate_explanation(
-            decision, features_dict, confidence, feature_importances
-        )
+        risk_factors = []
+        if request.age > 65:
+            risk_factors.append("Age over 65")
+        if request.payment_to_income_ratio > 0.4:
+            risk_factors.append("High payment to income ratio")
+        if request.credit_amount > 10000:
+            risk_factors.append("Large credit amount")
+        
+        explanation = f"{decision} - Confidence: {confidence:.0%}\n"
+        if decision == "APPROVED":
+            explanation += "Your application meets approval criteria."
+        else:
+            if risk_factors:
+                explanation += f"Risk factors: {', '.join(risk_factors)}"
         
         return PredictionResponse(
             decision=decision,
@@ -281,27 +230,22 @@ def predict(request: LoanPredictionRequest) -> PredictionResponse:
             probability_approved=prob_approved,
             probability_rejected=prob_rejected,
             explanation=explanation,
-            top_positive_factors=top_positive,
-            top_negative_factors=top_negative,
+            risk_factors=risk_factors,
             feature_importances=feature_importances if feature_importances else None
         )
     
-    except FileNotFoundError as e:
-        logger.error(f"Model file not found: {str(e)}")
-        raise HTTPException(status_code=500, detail="Model not available")
     except Exception as e:
         logger.error(f"Prediction error: {str(e)}")
         raise HTTPException(status_code=400, detail=f"Prediction failed: {str(e)}")
 
 @app.get("/")
 def root():
-    """Root endpoint with API documentation."""
+    """Root endpoint."""
     return {
-        "message": "Loan Prediction API",
+        "message": "Loan Approval Prediction API",
         "docs_url": "/docs",
         "endpoints": {
             "health": "GET /health",
             "predict": "POST /predict"
         }
     }
-

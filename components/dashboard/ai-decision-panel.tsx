@@ -42,11 +42,16 @@ interface DecisionResult {
 }
 
 interface PredictResponse {
-  prediction: number
-  probability: number
-  decision: "approve" | "reject"
-  confidence: number
+  prediction?: number
+  decision: string
+  confidence?: number
+  probability_approved?: number
+  probability_rejected?: number
+  explanation?: string
   factors?: DecisionFactor[]
+  top_positive_factors?: string[]
+  top_negative_factors?: string[]
+  feature_importances?: Array<{ feature: string; importance: number; influence: string }>
 }
 
 export function AIDecisionPanel() {
@@ -62,27 +67,55 @@ export function AIDecisionPanel() {
     setError(null)
 
     try {
-      const res = await fetch("http://localhost:8000/predict", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          employed: employed ? 1 : 0,
-          bank_balance: bankBalance,
-          annual_salary: annualSalary,
-        }),
+      console.log("🚀 Sending prediction request with:", {
+        employed,
+        bankBalance,
+        annualSalary,
       })
 
+      // Use Promise.race for timeout instead of AbortController
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Request timed out after 30 seconds. Make sure FastAPI backend is running on port 8000.')), 30000)
+      })
+
+      const res = await Promise.race([
+        fetch("/api/predict", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            employed: employed ? 1 : 0,
+            bank_balance: bankBalance,
+            annual_salary: annualSalary,
+          }),
+        }),
+        timeoutPromise
+      ])
+
       if (!res.ok) {
-        throw new Error(`API error: ${res.status}`)
+        const message = await res.text()
+        console.error("❌ API error response:", res.status, message)
+        throw new Error(
+          `API error ${res.status}: ${message.substring(0, 100)}... (Check browser console for details)`
+        )
       }
 
       const data: PredictResponse = await res.json()
+      console.log("✅ Prediction response received:", data)
 
-      // Transform API response to our format
-      const isApproved = data.decision === "approve" || data.prediction === 1
-      const confidence = data.confidence || data.probability * 100
+      const decisionText = String(data.decision ?? "").toLowerCase()
+      const isApproved =
+        decisionText.includes("approve") ||
+        data.prediction === 1 ||
+        (typeof data.probability_approved === "number" &&
+          typeof data.probability_rejected === "number" &&
+          data.probability_approved >= data.probability_rejected)
+
+      const confidence =
+        data.confidence ??
+        data.probability_approved ??
+        0
 
       // Generate factors based on input data
       const factors: DecisionFactor[] = [
@@ -134,9 +167,27 @@ export function AIDecisionPanel() {
       // Fetch AI explanation
       fetchAIExplanation(isApproved, confidence, factors)
     } catch (err) {
-      console.error("Prediction error:", err)
-      setError(err instanceof Error ? err.message : "Failed to analyze application. Please try again.")
+      console.error("❌ Prediction error:", err)
       
+      // Try to parse the error response for better messages
+      let errorMsg = "Failed to analyze application"
+      if (err instanceof Error) {
+        const msg = err.message
+        if (msg.includes("503")) {
+          errorMsg = "⚠️ Failed to connect to backend. FastAPI backend is not running on port 8000. Start it with: cd ml-api && uvicorn main.py:app --reload --port 8000"
+        } else if (msg.includes("timeout")) {
+          errorMsg = msg // Use the timeout message directly
+        } else if (msg.includes("500")) {
+          errorMsg = "❌ Server error. Check that backend is running and model files exist (model.pkl, scaler.pkl)"
+        } else if (msg.includes("Failed to connect")) {
+          errorMsg = "🔗 Cannot connect to backend API. Ensure FastAPI is running on http://localhost:8000"
+        } else {
+          errorMsg = msg
+        }
+      }
+      
+      setError(errorMsg)
+
       // Fallback to local analysis if API fails
       performLocalAnalysis()
     } finally {
@@ -203,27 +254,33 @@ export function AIDecisionPanel() {
   }
 
   const fetchAIExplanation = async (isApproved: boolean, confidence: number, factors: DecisionFactor[]) => {
-    if (!result) return
-    
     setResult((prev) =>
       prev ? { ...prev, isLoadingExplanation: true } : null
     )
 
     try {
-      const res = await fetch("/api/explain", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          decision: isApproved ? "approve" : "reject",
-          confidence,
-          employed,
-          bankBalance,
-          annualSalary,
-          factors,
-        }),
+      // Use Promise.race for timeout instead of AbortController
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Explanation request timed out')), 10000)
       })
+
+      const res = await Promise.race([
+        fetch("/api/explain", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            decision: isApproved ? "approve" : "reject",
+            confidence,
+            employed,
+            bankBalance,
+            annualSalary,
+            factors,
+          }),
+        }),
+        timeoutPromise
+      ]) as Response
 
       if (res.ok) {
         const data = await res.json()
@@ -236,9 +293,15 @@ export function AIDecisionPanel() {
               }
             : null
         )
+      } else {
+        console.warn("Explanation endpoint returned non-200 status, will use default explanation")
+        setResult((prev) =>
+          prev ? { ...prev, isLoadingExplanation: false } : null
+        )
       }
     } catch (err) {
-      console.error("AI explanation error:", err)
+      console.warn("AI explanation error (non-critical):", err)
+      // Silently fail - explanation is optional, main decision is already shown
       setResult((prev) =>
         prev ? { ...prev, isLoadingExplanation: false } : null
       )

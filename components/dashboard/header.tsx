@@ -1,6 +1,7 @@
 "use client"
 
 import { useTheme } from "next-themes"
+import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -11,11 +12,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Bell, Moon, Sun, Search, Command, Sparkles } from "lucide-react"
+import { Bell, Moon, Sun, Search, Command, Sparkles, LogOut } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-export function Header() {
+interface HeaderProps {
+  onToggleChatbot?: () => void
+}
+
+export function Header({ onToggleChatbot }: HeaderProps) {
   const { theme, setTheme } = useTheme()
+  const { user, logout } = useAuth()
+
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } catch (error) {
+      console.error('Logout error:', error)
+    }
+  }
+
+  const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : 'U'
+  const userName = user?.email ? user.email.split('@')[0] : 'User'
 
   return (
     <header className="glass-card flex h-20 items-center justify-between border-b border-border/30 px-8">
@@ -38,13 +55,17 @@ export function Header() {
       {/* Actions */}
       <div className="flex items-center gap-3">
         {/* AI Status */}
-        <div className="mr-2 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2">
+        <Button
+          variant="ghost"
+          onClick={onToggleChatbot}
+          className="mr-2 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 hover:bg-primary/20 transition-all duration-300 cursor-pointer"
+        >
           <div className="relative">
             <Sparkles className="h-4 w-4 text-primary" />
             <div className="absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-green-500" />
           </div>
           <span className="text-xs font-medium text-primary">AI Online</span>
-        </div>
+        </Button>
 
         {/* Theme Toggle */}
         <Button
@@ -88,28 +109,32 @@ export function Header() {
                 <Avatar className="relative h-8 w-8 border-2 border-primary/30">
                   <AvatarImage src="/avatar.jpg" alt="User" />
                   <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-xs font-semibold text-primary-foreground">
-                    JD
+                    {userInitial}
                   </AvatarFallback>
                 </Avatar>
               </div>
               <div className="hidden flex-col items-start md:flex">
-                <span className="text-sm font-medium">John Doe</span>
-                <span className="text-[10px] text-muted-foreground">Admin</span>
+                <span className="text-sm font-medium">{userName}</span>
+                <span className="text-[10px] text-muted-foreground">User</span>
               </div>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="glass-card-elevated w-56 rounded-xl border-border/50" align="end">
             <DropdownMenuLabel>
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium">John Doe</p>
-                <p className="text-xs text-muted-foreground">john@nexusai.com</p>
+                <p className="text-sm font-medium">{userName}</p>
+                <p className="text-xs text-muted-foreground">{user?.email}</p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator className="bg-border/50" />
             <DropdownMenuItem className="rounded-lg focus:bg-secondary/50">Profile</DropdownMenuItem>
             <DropdownMenuItem className="rounded-lg focus:bg-secondary/50">Settings</DropdownMenuItem>
             <DropdownMenuSeparator className="bg-border/50" />
-            <DropdownMenuItem className="rounded-lg text-destructive focus:bg-destructive/10 focus:text-destructive">
+            <DropdownMenuItem 
+              className="rounded-lg text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer"
+              onClick={handleLogout}
+            >
+              <LogOut className="mr-2 h-4 w-4" />
               Log out
             </DropdownMenuItem>
           </DropdownMenuContent>

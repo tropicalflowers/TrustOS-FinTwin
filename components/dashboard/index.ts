@@ -1,6 +1,7 @@
 export { DashboardLayout } from "./dashboard-layout"
 export { Sidebar } from "./sidebar"
 export { Header } from "./header"
+export { ChatbotSidebar } from "./chatbot-sidebar"
 export { MainDashboard } from "./main-dashboard"
 export { UserProfileCard } from "./user-profile-card"
 export { RiskScoreMeter } from "./risk-score-meter"

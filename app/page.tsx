@@ -1,6 +1,9 @@
 "use client"
 
-import { useRef } from "react"
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/lib/auth-context"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { motion, useScroll, useTransform, useInView } from "framer-motion"
 import { Button } from "@/components/ui/button"
@@ -18,6 +21,7 @@ import {
   Users,
   Building2,
   Globe,
+  LogOut,
 } from "lucide-react"
 
 // Animated background orbs
@@ -155,9 +159,22 @@ function HeroSection() {
                 </Link>
               </Button>
               <Button
+                asChild
                 variant="outline"
                 size="lg"
                 className="group rounded-xl border-border/50 bg-secondary/30 px-8 py-6 text-base font-semibold backdrop-blur-sm transition-all hover:bg-secondary/50"
+              >
+                <Link href="/features">
+                  <span className="relative z-10 flex items-center gap-2">
+                    Explore Features
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  </span>
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                size="lg"
+                className="group rounded-xl px-8 py-6 text-base font-semibold transition-all hover:bg-secondary/50"
               >
                 <Play className="mr-2 h-4 w-4" />
                 Watch Demo
@@ -500,7 +517,7 @@ function Footer() {
 }
 
 // Navigation
-function Navigation() {
+function Navigation({ user, onLogout }: { user: any, onLogout: () => void }) {
   return (
     <motion.nav
       className="fixed left-0 right-0 top-0 z-50 border-b border-border/20 bg-background/50 backdrop-blur-xl"
@@ -517,28 +534,46 @@ function Navigation() {
         </Link>
 
         <div className="hidden items-center gap-8 md:flex">
-          <Link href="#" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+          <Link href="/features" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
             Features
           </Link>
-          <Link href="#" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+          <Link href="/pricing" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
             Pricing
           </Link>
-          <Link href="#" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+          <Link href="/docs" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
             Docs
           </Link>
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="text-sm">
-            Sign in
-          </Button>
-          <Button
-            asChild
-            size="sm"
-            className="rounded-lg bg-gradient-to-r from-primary to-accent text-sm font-semibold shadow-lg"
-          >
-            <Link href="/dashboard">Dashboard</Link>
-          </Button>
+          {user ? (
+            <>
+              <Button
+                asChild
+                size="sm"
+                className="rounded-lg bg-gradient-to-r from-primary to-accent text-sm font-semibold shadow-lg"
+              >
+                <Link href="/dashboard">Dashboard</Link>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onLogout} className="text-sm">
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" className="text-sm" asChild>
+                <Link href="/auth/login">Sign in</Link>
+              </Button>
+              <Button
+                asChild
+                size="sm"
+                className="rounded-lg bg-gradient-to-r from-primary to-accent text-sm font-semibold shadow-lg"
+              >
+                <Link href="/auth/signup">Get Started</Link>
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </motion.nav>
@@ -547,10 +582,23 @@ function Navigation() {
 
 // Main Page Component
 export default function LandingPage() {
+  const { user, logout } = useAuth()
+  const router = useRouter()
+
+  useEffect(() => {
+    if (user) {
+      router.push('/dashboard')
+    }
+  }, [user, router])
+
+  const handleLogout = async () => {
+    await logout()
+  }
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
       <BackgroundOrbs />
-      <Navigation />
+      <Navigation user={user} onLogout={handleLogout} />
       <main>
         <HeroSection />
         <FeaturesSection />

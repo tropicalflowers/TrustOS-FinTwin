@@ -36,7 +36,7 @@ def get_model():
     """Load model using cloudpickle for robust loading."""
     global _model
     if _model is None:
-        model_path = "model.pkl"
+        model_path = "geman_model.pkl"
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"Model file not found: {model_path}")
         try:
@@ -52,7 +52,7 @@ def get_scaler():
     """Load scaler using cloudpickle."""
     global _scaler
     if _scaler is None:
-        scaler_path = "scaler.pkl"
+        scaler_path = "german_scaler.pkl"
         if not os.path.exists(scaler_path):
             logger.warning(f"⚠️ Scaler file not found")
             return None

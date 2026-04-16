@@ -494,10 +494,10 @@ function Footer() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent">
               <Brain className="h-5 w-5 text-primary-foreground" />
             </div>
-            <span className="text-lg font-bold">TrustOS FinTwin</span>
+            <span className="text-lg font-bold">TrustTwin</span>
           </div>
           <p className="text-sm text-muted-foreground">
-            2026 TrustOS FinTwin. All rights reserved.
+            2026 TrustTwin. All rights reserved.
           </p>
           <div className="flex gap-6">
             <Link href="#" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
@@ -530,7 +530,7 @@ function Navigation({ user, onLogout }: { user: any, onLogout: () => void }) {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent">
             <Brain className="h-5 w-5 text-primary-foreground" />
           </div>
-          <span className="text-lg font-bold">TrustOS FinTwin</span>
+          <span className="text-lg font-bold">TrustTwin</span>
         </Link>
 
         <div className="hidden items-center gap-8 md:flex">

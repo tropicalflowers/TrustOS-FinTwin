@@ -48,7 +48,7 @@ export function Sidebar({ collapsed, onToggle, activeTab, onTabChange }: Sidebar
         {!collapsed && (
           <div className="flex flex-col">
             <span className="heading-display bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-xl text-transparent">
-              Nexus AI
+              TrustTwin
             </span>
             <span className="text-[10px] font-medium tracking-wider text-muted-foreground/70">
               FINANCIAL INTELLIGENCE
